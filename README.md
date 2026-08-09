@@ -1,30 +1,113 @@
-# Xiaomi 17T Pro — reading the Leica colour mode and filter from EXIF
+# Xiaomi 17T Pro — read the Leica colour mode and filter from EXIF
 
-The Xiaomi 17T Pro (Leica co-engineered camera) records **which Leica colour
-mode and which Leica filter were active** when a photo was taken. Neither is
-exposed by ordinary EXIF viewers: one lives in an undocumented integer tag, the
-other inside a JSON blob in a vendor tag that ExifTool only shows with `-u -U`.
+Xiaomi's Leica camera records **which colour mode** (Authentic or Vibrant) and
+**which Leica filter** were active when you took a photo. No ordinary EXIF
+viewer shows either one: the mode sits in an undocumented numeric tag, and the
+filter is buried in a JSON blob that ExifTool only reveals with special flags.
 
-This repo documents where that data lives and ships two Windows tools:
+These two Windows tools read it back for you.
 
 | Tool | What it does |
 |---|---|
-| `leica-info.bat` | Drag a photo onto a console window, get mode + filter + date |
-| `leica-tag-folder.bat` + `.ps1` | Batch-copy a folder's photos into a subfolder, tagged and renamed with mode + filter |
+| `leica-info.bat` | Drag one photo onto a window → mode, filter and date |
+| `leica-tag-folder.bat` | Tag a whole folder at once, so the mode shows up in IrfanView and Explorer |
 
-> **Status / scope.** Findings come from one device (Xiaomi 17T Pro, build
-> device `warhol`, MediaTek, UI language pt-BR) and one firmware, verified
-> against a 30-shot controlled test. Tool UI strings and filter names are
-> currently Portuguese; an English pass is pending a test with the phone set
-> to English, because the camera writes **localised** filter names.
+> Just want to know what a photo was shot with? **[Quick start](#quick-start)**
+> is all you need. The [Reference](#reference--what-the-camera-stores) section
+> further down is for people who want the raw tag numbers.
 
 ---
 
-## Findings
+## Quick start
 
-### 1. The Authentic / Vibrant toggle → `ExifIFD 0x889f`
+### 1. Install ExifTool
 
-The master Leica look toggle is stored in an undocumented ExifIFD tag as a
+Both tools are thin wrappers around [ExifTool](https://exiftool.org/) — you
+need it installed first.
+
+1. Download the **Windows Executable** from [exiftool.org](https://exiftool.org/).
+2. Unzip it.
+3. Rename `exiftool(-k).exe` to **`exiftool.exe`** — this step is easy to miss,
+   and nothing works without it. Keep the `exiftool_files` folder next to it.
+4. Put both somewhere on your `PATH`.
+
+If you'd rather not touch `PATH`, drop them in
+`%LOCALAPPDATA%\Programs\ExifTool\` instead — the scripts look there too.
+
+### 2. Check a single photo
+
+Double-click **`leica-info.bat`**, drag a `.jpg` into the window, press Enter:
+
+```
+   Arquivo: IMG_20260810_003404.jpg
+   Filtro:  Sepia
+   Modo:    Leica Vibrant
+   Data:    10/08/2026 00:34:04
+```
+
+It keeps asking for the next photo until you type `sair`. You can also drop
+photos straight onto the `.bat` icon in Explorer.
+
+### 3. Tag a whole folder
+
+Put **`leica-tag-folder.bat`** and **`leica-tag-folder.ps1`** together in a
+folder of photos and double-click the `.bat`. (Or drag any folder onto it.)
+
+It reads every photo in that folder — **subfolders are left alone** — and
+writes labelled copies into a new `leica-tagged` subfolder:
+
+```
+IMG_20260810_003409 - Leica Vibrant - Escarlate.jpg
+IMG_20260810_003425 - Leica Authentic - NAT.jpg
+```
+
+**Your originals are never touched.** The script copies each photo first, then
+writes tags to the copy. Run it again and you get `leica-tagged-2`, `-3`, and
+so on, so nothing is ever overwritten.
+
+The label also goes into the file's metadata, so it shows up even if you rename
+the file later:
+
+| Tag | Where you'll see it |
+|---|---|
+| `EXIF:ImageDescription`, `EXIF:UserComment` | most photo viewers |
+| `XPTitle`, `XPComment` | Explorer's *Title* / *Comments* columns |
+| `IPTC:Caption-Abstract` | IrfanView's caption |
+| `XMP-dc:Title`, `XMP-dc:Description` | Photoshop, Lightroom, Bridge |
+
+The copies are lossless — the compressed pixel data and the HDR gain map come
+out byte-identical to the originals. Nothing is re-encoded.
+
+### A note on language
+
+The tools print in **Portuguese**, and filter names come out as they appear on
+a phone with a Portuguese UI (`Sépia`, `Monções`). That's because the camera
+itself writes the filter name in the phone's language. The numeric filter ID
+the tools rely on is language-independent, so retargeting them to another
+language means editing one lookup table — `$FilterMap` in the `.ps1`,
+`:MAPFILTRO` at the bottom of the `.bat`.
+
+### Advanced options
+
+```powershell
+.\leica-tag-folder.ps1 -Folder "D:\photos" -ModelPattern "17T Pro" -OutPrefix "leica-tagged"
+```
+
+A filter this project hasn't catalogued yet won't cause a failure — the tools
+fall back to the raw name the camera wrote plus its numeric ID, and list it at
+the end of the run so you can add it to the table.
+
+---
+
+## Reference — what the camera stores
+
+> **Scope.** Everything below comes from one device (Xiaomi 17T Pro, build
+> device `warhol`, MediaTek, Portuguese UI) on one firmware, verified against a
+> 30-shot controlled test. Other models and firmwares are unconfirmed.
+
+### The colour mode → `ExifIFD 0x889f`
+
+The Authentic / Vibrant toggle is stored in an undocumented ExifIFD tag as a
 plain integer:
 
 | `0x889f` | Leica colour mode |
@@ -32,10 +115,11 @@ plain integer:
 | `0` | **Leica Vibrant** |
 | `1` | **Leica Authentic** |
 
-This is *not* in the JSON blob, and it is *not* in any string. It took a
-controlled test to find (see [Methodology](#methodology)).
+It is not in the JSON blob, and it is not written as text anywhere. Finding it
+took a controlled test — see [How this was worked
+out](#how-this-was-worked-out).
 
-### 2. The filter → `filterId`, in a JSON blob
+### The filter → `filterId`, inside a JSON blob
 
 Two vendor tags carry a JSON object.
 
@@ -64,7 +148,7 @@ Two vendor tags carry a JSON object.
 
 `filterId` is numeric and language-independent.
 
-### 3. Filter ID table
+### Filter ID table
 
 Leica filters occupy the `0x0A00xx` range; the low byte is the filter index.
 `Positivo` / `Negativo` sit in a separate `0x00A04x` range and write **no**
@@ -88,14 +172,14 @@ Leica filters occupy the `0x0A00xx` range; the low byte is the filter index.
 | 655429 | `0x0A0045` | Vívido | `V?vido` |
 | 655447 | `0x0A0057` | Monções | `Mon??es` |
 
-Note the IDs are **not contiguous** and not in UI order — `Vibrações do ouro`
+The IDs are **not contiguous** and not in UI order — `Vibrações do ouro`
 (`0x4C`) sits between `Cinematográfico` (`0x39`) and `Escarlate` (`0xDF`) in
 the carousel, and `Vívido` (`0x45`) / `Monções` (`0x57`) come last.
 
-### 4. Filter **strength** is not recorded
+### Filter **strength** is not recorded
 
-The camera lets you dial a filter's intensity (a 0–100 slider). **That value is
-not stored anywhere in the file.** Three shots of the same filter
+The camera lets you dial a filter's intensity on a 0–100 slider. **That value
+is not stored anywhere in the file.** Three shots of the same filter
 (`Vibrações do ouro`, Leica Authentic, `filterId` 655436) at strengths 100, 65
 and 27 were compared exhaustively:
 
@@ -115,9 +199,9 @@ into the pixels and thrown away.
 *Also spotted:* `ExifIFD 0x8889` holds the string `"HDR"` when HDR fired. It is
 an HDR indicator, unrelated to filter strength.
 
-### 5. Where the mode is *not*
+### Ruled out
 
-For completeness, these were checked and ruled out:
+For completeness, these were checked and contain nothing useful:
 
 - `customize` in `0x889e` — always `""`
 - `IFD0 0x88a3` — always `{}`
@@ -129,7 +213,7 @@ For completeness, these were checked and ruled out:
 
 ---
 
-## Methodology
+## How this was worked out
 
 `filterName` alone is ambiguous: `NAT` and `VIV` look like they could *be* the
 Authentic/Vibrant toggle, but they also appear in the same field as `Original`,
@@ -147,80 +231,14 @@ Vibrant, then all 15 again in Leica Authentic** — 30 photos.
 A separate earlier set of 7 photos, shot while flipping the toggle between
 shots of the same filter, is consistent with the same mapping.
 
-**Caveats.** `Positivo` (41033) and `Negativo` (41032) are the only entries
+**Caveat.** `Positivo` (41033) and `Negativo` (41032) are the only entries
 whose names rest on the reported shooting order rather than on the camera's own
 string — those two write no `filterName`. Everything else is self-labelled by
 the camera.
 
 ---
 
-## Requirements
-
-- **[ExifTool](https://exiftool.org/)** on `PATH` (or at
-  `%LOCALAPPDATA%\Programs\ExifTool\ExifTool.exe`). Developed against 13.59.
-- Windows. `leica-tag-folder` uses PowerShell (5.1 or 7+, auto-detected).
-
----
-
-## `leica-info.bat` — inspect one photo
-
-Double-click, drag a `.jpg` into the window, press Enter. It loops until you
-type `sair`. You can also drop photos straight onto the `.bat` icon.
-
-```
-   Arquivo: IMG_20260810_003404.jpg
-   Filtro:  Sepia
-   Modo:    Leica Vibrant
-   Data:    10/08/2026 00:34:04
-```
-
-Filter names in this script are unaccented (`Sepia`, `Moncoes`) because
-`cmd.exe` handles accented literals in `.bat` files poorly. The mapping table
-is isolated at the bottom of the file under `:MAPFILTRO`.
-
-## `leica-tag-folder.bat` — batch-tag a folder
-
-Put `leica-tag-folder.bat` and `leica-tag-folder.ps1` in a photo folder and
-double-click, or drag a folder onto the `.bat`.
-
-It scans **that folder only** (no subfolders), picks out the 17T Pro photos,
-creates a `leica-tagged` subfolder (`leica-tagged-2`, `3`, … if it exists) and
-writes tagged copies there:
-
-```
-IMG_20260810_003409 - Leica Vibrant - Escarlate.jpg
-IMG_20260810_003425 - Leica Authentic - NAT.jpg
-```
-
-The same label goes into the metadata, so it shows up in IrfanView, Explorer
-and most viewers without relying on the filename:
-
-| Tag | Why |
-|---|---|
-| `EXIF:ImageDescription` | generic viewers |
-| `EXIF:UserComment` | generic viewers |
-| `XPTitle`, `XPComment` | Explorer's *Title* / *Comments* columns |
-| `IPTC:Caption-Abstract` | IrfanView caption |
-| `XMP-dc:Title`, `XMP-dc:Description` | Adobe-family tools |
-
-**Originals are never modified** — the script copies first, then writes tags to
-the copy. The copy is lossless: verified that the compressed pixel data
-(`ImageDataHash`) and the trailing HDR gain map are byte-identical to the
-source.
-
-Options:
-
-```powershell
-.\leica-tag-folder.ps1 -Folder "D:\photos" -ModelPattern "17T Pro" -OutPrefix "leica-tagged"
-```
-
-Unmapped `filterId`s don't fail — they fall back to the camera's raw
-`filterName` plus the numeric ID, and are listed at the end of the run so you
-can add them to `$FilterMap`.
-
----
-
-## Windows gotchas worth knowing
+## Notes for developers
 
 These cost real debugging time and are commented inline in the scripts.
 
@@ -234,7 +252,7 @@ path can be written to the argfile correctly.
 
 **`cmd.exe` quirks hit while writing `leica-info.bat`:**
 
-- `for /f "usebackq" ... in (`"%EXE%" args`)` captures **nothing** when the
+- ``for /f "usebackq" ... in (`"%EXE%" args`)`` captures **nothing** when the
   executable is quoted. Redirect to a temp file and read that instead.
 - The child `cmd` spawned by `for /f`, and ExifTool itself, will **consume the
   parent's stdin**, killing the drag-and-drop loop. Hence `<nul` on the
@@ -269,4 +287,4 @@ Most useful additions:
 
 ## License
 
-MIT.
+MIT — see [LICENSE](LICENSE).
