@@ -1,0 +1,22 @@
+# Store everything with LF in the repository, decide endings on checkout.
+* text=auto
+
+# Windows scripts MUST land on disk as CRLF. cmd.exe mishandles goto and
+# labels in LF-only .bat files, and leica-info.bat relies on both for its
+# drag-and-drop loop. Without this, cloning with core.autocrlf=false — or
+# downloading the ZIP from GitHub — produces a broken .bat.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Docs and config stay LF everywhere.
+*.md           text eol=lf
+LICENSE        text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+# Never line-ending-convert photos, in case any are ever committed.
+*.jpg  binary
+*.jpeg binary
+*.dng  binary
+*.heic binary
