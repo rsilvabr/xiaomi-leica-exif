@@ -1,0 +1,18 @@
+# Windows / OneDrive junk
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# Output produced by leica-tag-folder
+leica-tagged/
+leica-tagged-*/
+
+# ExifTool backups, in case -overwrite_original is ever removed
+*_original
+
+# Sample photos - keep the repo small
+*.jpg
+*.jpeg
+*.dng
+*.heic
