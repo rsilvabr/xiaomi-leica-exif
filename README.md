@@ -98,6 +98,9 @@ IMG_20260810_003425 - Leica Authentic - NAT.jpg
 writes tags to the copy. Run it again and you get `leica-tagged-2`, `-3`, and
 so on, so nothing is ever overwritten.
 
+Photos marked read-only are copied but get no label, and in Windows PowerShell
+5.1 neither do the ones after them. Clear the mark first.
+
 The label also goes into the file's metadata, so it shows up even if you rename
 the file later:
 
@@ -367,10 +370,10 @@ opposite things:
 `LANG` from the environment. `leica-info.bat` uses `IDI` for the chosen
 language instead.
 
-**ExifTool `-common_args`.** Putting `-charset`/`-overwrite_original` after
-`-common_args` applies them **too late** when using `-execute` blocks: IPTC got
-written as latin-1 and `.jpg_original` backups were left behind. Repeat the
-options inside each block instead.
+**ExifTool `-common_args`.** ExifTool **ignores** it inside an argfile (`-@`), so
+a `-charset`/`-overwrite_original` after it does not reach the other `-execute`
+blocks: IPTC got written as latin-1 and `.jpg_original` backups were left
+behind. Repeat the options inside each block instead.
 
 ---
 
